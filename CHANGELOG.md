@@ -30,6 +30,9 @@ The following entries are inherited history from the upstream snapshot, retained
 - Terminal output is now drained while the process runs, avoiding full-pipe deadlocks while retaining at most 64 KiB and redacting captured output; timeout handling also preserves bounded output.
 - Renamed the API-30-compatible bounded-read helper to `readUpTo` and added coverage that capped terminal output still drains the complete stream.
 - Verified commit `cde60b6` in GitHub Actions run `46337613883`: `assembleDebug`, unit tests, `lintDebug` and `lintRelease` all passed.
+- Pending code diffs now capture a SHA-256 baseline and are rejected at apply time if the reviewed file changed; the review screen reports a conflict instead of overwriting it.
+- Workspace path resolution now rejects symlinks in any intermediate component and rejects project roots that are symlinks or resolve outside the workspace. Added stale-diff, symlink, large-output drain and timeout regression tests.
+- Verified commit `cfff782` in GitHub Actions run `46338580680`: `assembleDebug`, unit tests, `lintDebug` and `lintRelease` all passed.
 
 ## [0.0.8] - 2026-11-23
 
