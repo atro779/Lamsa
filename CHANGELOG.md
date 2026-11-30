@@ -24,6 +24,7 @@ The following entries are inherited history from the upstream snapshot, retained
 - The dark palette, Arabic font family, and bilingual launcher label now follow the supplied Lamsa design reference.
 - Added regression tests for the coding opt-in default and Arabic/Algerian risk cases. Android tests still need to run in an SDK-equipped environment.
 - Migrated the Android namespace, Kotlin package paths, component filenames and status icon resource to Lamsa; CI exposed outdated upstream-name assertions and a Git test relying on global user identity, which were corrected.
+- CI then passed all 1,593 unit tests and exposed API-33-only bounded reads on the API-30 minimum plus a missing Korean launcher label; replaced the reads with a tested byte-limited helper and added the translation. Lint rerun is pending.
 - In a batch, the step right after a two-finger rotation or swipe checks screen capture again even when the screen looks unchanged, and a two-finger gesture makes one capture check before it starts instead of two.
 
 ## [0.0.8] - 2026-11-23
