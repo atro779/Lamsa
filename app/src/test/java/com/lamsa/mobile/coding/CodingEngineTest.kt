@@ -45,6 +45,7 @@ class CodingEngineTest {
             zipSlipBlocked = true
         }
         assertTrue("Zip-Slip must be blocked", zipSlipBlocked)
+        assertFalse("Rejected imports must not leave a visible partial project", ws.listProjects().any { it.id == "bad-zip" })
     }
 
     @Test fun diffEngineGeneratesUnifiedDiffAndCounts() {
@@ -56,6 +57,20 @@ class CodingEngineTest {
         assertTrue(pending.unifiedDiff.contains("-    println(\"old\")"))
         assertTrue(pending.unifiedDiff.contains("+    println(\"new\")"))
         assertEquals(64, pending.baseSha256.length)
+    }
+
+    @Test fun validZipImportPublishesTheCompleteProject() {
+        val ws = WorkspaceManager(tmp.newFolder("zip-valid-ws"))
+        val archive = ByteArrayOutputStream()
+        ZipOutputStream(archive).use { zos ->
+            zos.putNextEntry(ZipEntry("src/Main.kt"))
+            zos.write("fun main() = Unit\n".toByteArray())
+            zos.closeEntry()
+        }
+
+        val imported = ws.importZip("imported-project", ByteArrayInputStream(archive.toByteArray()))
+        assertEquals("imported-project", imported.id)
+        assertEquals("fun main() = Unit\n", ws.readFile(imported.id, "src/Main.kt"))
     }
 
     @Test fun pendingDiffCannotOverwriteAFileChangedAfterReview() {

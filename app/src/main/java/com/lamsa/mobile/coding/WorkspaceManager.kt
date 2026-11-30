@@ -9,12 +9,14 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.util.UUID
 
 data class WorkspaceProject(
     val id: String,
@@ -233,47 +235,66 @@ class WorkspaceManager(
         return hits
     }
 
-    /** Imports a ZIP archive into a new project folder with strict Zip-Slip path validation. */
+    /** Imports into a private staging directory and publishes the project only after every entry validates. */
+    @Synchronized
     fun importZip(projectName: String, zipStream: InputStream): WorkspaceProject {
         val safeName = sanitizeName(projectName)
-        val destDir = File(workspaceRoot, safeName).canonicalFile
-        if (destDir.exists()) throw WorkspaceException("Project already exists: $safeName")
-        destDir.mkdirs()
+        val destDir = File(workspaceRoot, safeName)
+        if (destDir.exists() || Files.isSymbolicLink(destDir.toPath())) throw WorkspaceException("Project already exists: $safeName")
+        val stagingDir = File(workspaceRoot, ".lamsa-import-${UUID.randomUUID()}")
+        if (!stagingDir.mkdir()) throw WorkspaceException("Could not create a private import directory")
 
-        val rootPrefix = destDir.path + File.separator
         var extractedFiles = 0
         var totalBytes = 0L
-        ZipInputStream(BufferedInputStream(zipStream)).use { zis ->
-            var entry: ZipEntry? = zis.nextEntry
-            while (entry != null) {
-                val outFile = File(destDir, entry.name).canonicalFile
-                if (!outFile.path.startsWith(rootPrefix) && outFile != destDir) {
-                    destDir.deleteRecursively()
-                    auditLog?.record(AuditCategory.SECURITY, "zip_slip_blocked", entry.name, "blocked")
-                    throw WorkspaceException("Blocked unsafe ZIP entry: ${entry.name}")
-                }
-                if (entry.isDirectory) {
-                    outFile.mkdirs()
-                } else {
-                    outFile.parentFile?.mkdirs()
-                    FileOutputStream(outFile).use { fos ->
-                        val buffer = ByteArray(8192)
-                        var read = zis.read(buffer)
-                        while (read > 0) {
-                            totalBytes += read
-                            if (totalBytes > MAX_IMPORT_BYTES) {
-                                destDir.deleteRecursively()
-                                throw WorkspaceException("ZIP archive exceeds max import size ($MAX_IMPORT_BYTES bytes)")
-                            }
-                            fos.write(buffer, 0, read)
-                            read = zis.read(buffer)
-                        }
+        try {
+            val canonicalStage = stagingDir.canonicalFile
+            val rootPrefix = canonicalStage.path + File.separator
+            val seenPaths = HashSet<String>()
+            ZipInputStream(BufferedInputStream(ArchiveSizeLimitInputStream(zipStream, MAX_ARCHIVE_BYTES))).use { zis ->
+                var entry: ZipEntry? = zis.nextEntry
+                var entryCount = 0
+                while (entry != null) {
+                    entryCount++
+                    if (entryCount > MAX_IMPORT_ENTRIES) throw WorkspaceException("ZIP archive contains too many entries")
+                    if (entry.name.isBlank() || entry.name.length > MAX_IMPORT_PATH_CHARS || '\u0000' in entry.name) {
+                        throw WorkspaceException("ZIP entry has an invalid or oversized path")
                     }
-                    extractedFiles++
+                    val outFile = File(canonicalStage, entry.name).canonicalFile
+                    if (!outFile.path.startsWith(rootPrefix) || outFile == canonicalStage) {
+                        auditLog?.record(AuditCategory.SECURITY, "zip_slip_blocked", entry.name, "blocked")
+                        throw WorkspaceException("Blocked unsafe ZIP entry: ${entry.name}")
+                    }
+                    val relative = outFile.relativeTo(canonicalStage).path.replace(File.separatorChar, '/')
+                    if (!seenPaths.add(relative)) throw WorkspaceException("ZIP archive contains duplicate paths")
+                    if (entry.isDirectory) {
+                        if (!outFile.mkdirs() && !outFile.isDirectory) throw WorkspaceException("Could not create ZIP directory")
+                    } else {
+                        val parent = outFile.parentFile
+                        if (parent != null && !parent.mkdirs() && !parent.isDirectory) throw WorkspaceException("Could not create ZIP parent directory")
+                        if (!outFile.createNewFile()) throw WorkspaceException("ZIP archive contains conflicting paths")
+                        FileOutputStream(outFile).use { fos ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val read = zis.read(buffer)
+                                if (read < 0) break
+                                if (read == 0) continue
+                                totalBytes += read
+                                if (totalBytes > MAX_IMPORT_BYTES) throw WorkspaceException("ZIP archive exceeds max expanded size ($MAX_IMPORT_BYTES bytes)")
+                                fos.write(buffer, 0, read)
+                            }
+                        }
+                        extractedFiles++
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
                 }
-                zis.closeEntry()
-                entry = zis.nextEntry
             }
+            if (destDir.exists() || Files.isSymbolicLink(destDir.toPath())) throw WorkspaceException("Project already exists: $safeName")
+            if (!stagingDir.renameTo(destDir)) throw WorkspaceException("Could not publish the imported project")
+        } catch (e: Exception) {
+            stagingDir.deleteRecursively()
+            if (e is WorkspaceException) throw e
+            throw WorkspaceException("Could not import ZIP archive: ${e.message ?: e.javaClass.simpleName}")
         }
         auditLog?.record(AuditCategory.FILE, "import_zip", safeName, "ok", "files=$extractedFiles,bytes=$totalBytes")
         return listProjects().first { it.id == safeName }
@@ -319,6 +340,9 @@ class WorkspaceManager(
         private const val MAX_READ_BYTES = 256 * 1024
         private const val MAX_SEARCH_FILE_BYTES = 512 * 1024L
         private const val MAX_IMPORT_BYTES = 64L * 1024 * 1024
+        private const val MAX_ARCHIVE_BYTES = 64L * 1024 * 1024
+        private const val MAX_IMPORT_ENTRIES = 4096
+        private const val MAX_IMPORT_PATH_CHARS = 2048
         private val IGNORED_DIRS = setOf(".git", "build", ".gradle", "node_modules", ".idea", "__pycache__")
         private val EXPORT_EXCLUDED_DIRS = setOf("build", ".gradle", "node_modules", ".idea", "__pycache__")
 
@@ -329,5 +353,28 @@ class WorkspaceManager(
             }
             return cleaned
         }
+    }
+}
+
+private class ArchiveSizeLimitInputStream(input: InputStream, private val maximumBytes: Long) : FilterInputStream(input) {
+    private var bytesRead = 0L
+
+    override fun read(): Int {
+        val value = super.read()
+        if (value >= 0) countBytes(1)
+        return value
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        val allowance = (maximumBytes - bytesRead + 1).coerceAtLeast(1).coerceAtMost(length.toLong()).toInt()
+        val count = super.read(buffer, offset, allowance)
+        if (count > 0) countBytes(count)
+        return count
+    }
+
+    private fun countBytes(count: Int) {
+        bytesRead += count
+        if (bytesRead > maximumBytes) throw WorkspaceException("ZIP archive exceeds max compressed size ($maximumBytes bytes)")
     }
 }
