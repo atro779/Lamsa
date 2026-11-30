@@ -97,20 +97,38 @@ class WorkspaceManager(
     }
 
     fun resolveInProject(projectId: String, relativePath: String = ""): File {
-        val projectDir = File(workspaceRoot, sanitizeName(projectId)).canonicalFile
+        val projectPath = File(workspaceRoot, sanitizeName(projectId))
+        if (Files.isSymbolicLink(projectPath.toPath())) {
+            throw WorkspaceException("Project directory symlinks are not permitted: $projectId")
+        }
+        val projectDir = projectPath.canonicalFile
+        val projectsPrefix = workspaceRoot.path + File.separator
+        if (!projectDir.path.startsWith(projectsPrefix)) {
+            throw WorkspaceException("Project directory escapes workspace root: $projectId")
+        }
         if (!projectDir.exists() || !projectDir.isDirectory) {
             throw WorkspaceException("Project not found: $projectId")
         }
         val cleanRel = relativePath.trim().trimStart('/')
-        val target = if (cleanRel.isEmpty()) projectDir else File(projectDir, cleanRel)
+        val rootPath = projectDir.toPath()
+        val unresolved = if (cleanRel.isEmpty()) rootPath else rootPath.resolve(cleanRel).normalize()
+        if (!unresolved.startsWith(rootPath)) {
+            auditLog?.record(AuditCategory.SECURITY, "path_escape_blocked", "$projectId/$relativePath", "blocked")
+            throw WorkspaceException("Path escapes project root: $relativePath")
+        }
+        var component = unresolved
+        while (component != rootPath) {
+            if (Files.isSymbolicLink(component)) {
+                throw WorkspaceException("Symlinks are not permitted inside workspace: $relativePath")
+            }
+            component = component.parent ?: break
+        }
+        val target = unresolved.toFile()
         val canonical = target.canonicalFile
         val rootPrefix = projectDir.path + File.separator
         if (canonical != projectDir && !canonical.path.startsWith(rootPrefix)) {
             auditLog?.record(AuditCategory.SECURITY, "path_escape_blocked", "$projectId/$relativePath", "blocked")
             throw WorkspaceException("Path escapes project root: $relativePath")
-        }
-        if (Files.isSymbolicLink(target.toPath())) {
-            throw WorkspaceException("Symlinks are not permitted inside workspace: $relativePath")
         }
         return canonical
     }
@@ -168,6 +186,19 @@ class WorkspaceManager(
         file.writeText(content, Charsets.UTF_8)
         auditLog?.record(AuditCategory.FILE, "write_file", "$projectId/$relativePath", "ok", "bytes=${content.toByteArray().size}")
         return file
+    }
+
+    /** Applies a reviewed edit only if the file still matches the exact content that was reviewed. */
+    @Synchronized
+    fun applyPendingDiff(diff: PendingDiff): File {
+        val file = resolveInProject(diff.projectId, diff.relativePath)
+        if (file.exists() && !file.isFile) throw WorkspaceException("Diff target is not a regular file: ${diff.relativePath}")
+        val current = if (file.exists()) file.readText(Charsets.UTF_8) else ""
+        if (DiffEngine.sha256(current) != diff.baseSha256) {
+            auditLog?.record(AuditCategory.SECURITY, "stale_diff_blocked", "${diff.projectId}/${diff.relativePath}", "blocked")
+            throw WorkspaceException("File changed since this diff was created. Review the latest file before applying.")
+        }
+        return writeFile(diff.projectId, diff.relativePath, diff.proposedContent)
     }
 
     fun deleteFile(projectId: String, relativePath: String): Boolean {

@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
@@ -35,14 +36,17 @@ import androidx.compose.ui.unit.sp
 import com.lamsa.mobile.app.AppGraph
 import com.lamsa.mobile.coding.DiffStatus
 import com.lamsa.mobile.coding.PendingDiff
+import com.lamsa.mobile.coding.WorkspaceException
 import com.lamsa.mobile.i18n.tr
 import com.lamsa.mobile.ui.theme.MonoStyle
 import com.lamsa.mobile.ui.theme.lamsaColors
+import android.widget.Toast
 import kotlinx.coroutines.flow.update
 
 @Composable
 fun DiffReviewScreen(onBack: () -> Unit) {
     val c = lamsaColors
+    val context = LocalContext.current
     val diffs by AppGraph.pendingDiffs.collectAsState()
     val workspace = AppGraph.coding.workspace
 
@@ -108,9 +112,17 @@ fun DiffReviewScreen(onBack: () -> Unit) {
                         if (diff.status == DiffStatus.PENDING) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = {
-                                    workspace.writeFile(diff.projectId, diff.relativePath, diff.proposedContent)
-                                    AppGraph.pendingDiffs.update { list ->
-                                        list.map { if (it.id == diff.id) it.copy(status = DiffStatus.APPLIED) else it }
+                                    try {
+                                        workspace.applyPendingDiff(diff)
+                                        AppGraph.pendingDiffs.update { list ->
+                                            list.map { if (it.id == diff.id) it.copy(status = DiffStatus.APPLIED) else it }
+                                        }
+                                    } catch (e: WorkspaceException) {
+                                        Toast.makeText(
+                                            context,
+                                            tr("Conflict: ${e.message}", "تعارض: تغير الملف منذ إنشاء التعديل المقترح. راجعه قبل التطبيق."),
+                                            Toast.LENGTH_LONG,
+                                        ).show()
                                     }
                                 }) { Text(tr("Approve & Apply", "موافقة وتطبيق")) }
                                 OutlinedButton(onClick = {

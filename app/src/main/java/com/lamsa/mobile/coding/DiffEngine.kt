@@ -1,5 +1,6 @@
 package com.lamsa.mobile.coding
 
+import java.security.MessageDigest
 import java.util.UUID
 
 enum class DiffStatus {
@@ -15,6 +16,7 @@ data class PendingDiff(
     val relativePath: String,
     val originalContent: String,
     val proposedContent: String,
+    val baseSha256: String,
     val unifiedDiff: String,
     val additions: Int,
     val deletions: Int,
@@ -93,11 +95,16 @@ object DiffEngine {
             relativePath = relativePath,
             originalContent = originalContent,
             proposedContent = proposedContent,
+            baseSha256 = sha256(originalContent),
             unifiedDiff = diff,
             additions = adds,
             deletions = dels,
         )
     }
+
+    internal fun sha256(content: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(content.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
 
     private enum class OpKind { EQUAL, DELETE, INSERT }
     private data class LineOp(val kind: OpKind, val line: String)
