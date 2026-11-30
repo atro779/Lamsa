@@ -4,6 +4,7 @@ import com.lamsa.mobile.security.AuditCategory
 import com.lamsa.mobile.security.AuditLog
 import com.lamsa.mobile.security.SecretRedactor
 import java.io.File
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 enum class SandboxMode {
@@ -105,21 +106,32 @@ class SandboxTerminal(
             env["HOME"] = canonicalDir.absolutePath
 
             val process = pb.start()
+            val outputLimit = maxOutputBytes.coerceIn(0, MAX_OUTPUT_BYTES)
+            // Drain while the child is running: waiting first can deadlock when the pipe buffer fills.
+            val outputFuture = CompletableFuture.supplyAsync {
+                process.inputStream.use { it.drainCapped(outputLimit) }
+            }
             val clampedTimeout = timeoutSeconds.coerceIn(1L, MAX_TIMEOUT_SEC)
             val finished = process.waitFor(clampedTimeout, TimeUnit.SECONDS)
             if (!finished) {
                 process.destroyForcibly()
-                val partial = process.inputStream.readAtMost(maxOutputBytes).toString(Charsets.UTF_8)
-                val redacted = SecretRedactor.redact(partial)
+                process.waitFor(2, TimeUnit.SECONDS)
+                val captured = try {
+                    outputFuture.get(2, TimeUnit.SECONDS)
+                } catch (_: Exception) {
+                    outputFuture.cancel(true)
+                    CappedRead(ByteArray(0), false)
+                }
+                val partial = captured.bytes.toString(Charsets.UTF_8)
+                val redacted = SecretRedactor.redact(partial) + if (captured.truncated) "\n... [output truncated at $outputLimit bytes]" else ""
                 val dur = System.currentTimeMillis() - start
                 auditLog?.record(AuditCategory.TERMINAL, "exec_timeout", command, "timeout", "sec=$clampedTimeout")
                 return TerminalResult(command, -1, "$redacted\n[Timed out after ${clampedTimeout}s]", dur, timedOut = true)
             }
 
-            val rawBytes = process.inputStream.readAtMost(maxOutputBytes + 1)
-            val truncated = rawBytes.size > maxOutputBytes
-            val text = rawBytes.take(maxOutputBytes).toByteArray().toString(Charsets.UTF_8)
-            val redacted = SecretRedactor.redact(text) + if (truncated) "\n... [output truncated at $maxOutputBytes bytes]" else ""
+            val captured = outputFuture.get(2, TimeUnit.SECONDS)
+            val text = captured.bytes.toString(Charsets.UTF_8)
+            val redacted = SecretRedactor.redact(text) + if (captured.truncated) "\n... [output truncated at $outputLimit bytes]" else ""
             val code = process.exitValue()
             val dur = System.currentTimeMillis() - start
             auditLog?.record(AuditCategory.TERMINAL, "exec", command, "exit=$code", "ms=$dur")

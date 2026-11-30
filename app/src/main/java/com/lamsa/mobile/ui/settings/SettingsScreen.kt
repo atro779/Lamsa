@@ -192,6 +192,7 @@ fun SettingsScreen(
     val retention by settings.retentionDays.collectAsState(0)
     val confirmSend by settings.confirmSend.collectAsState(true)
     val riskJudge by settings.riskJudge.collectAsState(true)
+    val codingAgentEnabled by settings.codingAgentEnabled.collectAsState(false)
     val understand by settings.understandNotifications.collectAsState(true)
     val assistAction by settings.assistAction.collectAsState(AssistAction.SUGGEST)
     val speed by settings.controlSpeed.collectAsState(ControlSpeed.NORMAL)
@@ -306,6 +307,16 @@ fun SettingsScreen(
                 ) { v -> scope.launch { settings.setRiskJudge(v) } }
                 ValueRow(tr("Press and hold side button", "측면 버튼 길게 누르기"), label(ASSIST_LABELS, assistAction), onClick = { choice = Choice.ASSIST })
                 ValueRow(tr("Control speed", "조작 속도"), label(SPEED_LABELS, speed), onClick = { choice = Choice.SPEED })
+            }
+
+            Section(tr("Local coding tools", "로컬 코딩 도구"))
+            Group {
+                SwitchRow(
+                    tr("Enable coding tools", "코딩 도구 사용"),
+                    tr("Allows Lamsa to work with project files and sandbox commands. Keep off unless you need it; review commands and changes.", "Lamsa가 프로젝트 파일과 샌드박스 명령을 사용하도록 허용해요. 필요할 때만 켜고 명령과 변경 사항을 확인하세요."),
+                    codingAgentEnabled,
+                    first = true,
+                ) { enabled -> scope.launch { settings.setCodingAgentEnabled(enabled) } }
             }
 
             Section(tr("Notifications and routines", "알림과 루틴"))
