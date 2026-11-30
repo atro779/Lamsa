@@ -26,6 +26,10 @@ The following entries are inherited history from the upstream snapshot, retained
 - Migrated the Android namespace, Kotlin package paths, component filenames and status icon resource to Lamsa; CI exposed outdated upstream-name assertions and a Git test relying on global user identity, which were corrected.
 - CI exposed API-33-only bounded reads on the API-30 minimum plus a missing Korean launcher label; replaced the reads with a tested byte-limited helper, added the translation, and confirmed a successful full workflow with a verified debug APK artifact.
 - In a batch, the step right after a two-finger rotation or swipe checks screen capture again even when the screen looks unchanged, and a two-finger gesture makes one capture check before it starts instead of two.
+- Added a visible Settings switch for local coding tools; it remains off on fresh installs and explains that project files and sandbox commands are involved.
+- Terminal output is now drained while the process runs, avoiding full-pipe deadlocks while retaining at most 64 KiB and redacting captured output; timeout handling also preserves bounded output.
+- Renamed the API-30-compatible bounded-read helper to `readUpTo` and added coverage that capped terminal output still drains the complete stream.
+- Verified commit `cde60b6` in GitHub Actions run `46337613883`: `assembleDebug`, unit tests, `lintDebug` and `lintRelease` all passed.
 
 ## [0.0.8] - 2026-11-23
 
