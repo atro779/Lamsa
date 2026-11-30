@@ -47,26 +47,23 @@ class GitEngine(
         if (hasNativeGit(projectDir)) {
             val res = terminal.execute(projectDir, "git init")
             auditLog?.record(AuditCategory.GIT, "init", projectDir.name, "exit=${res.exitCode}")
-            return res.output.ifBlank { "Initialized Git repository" }
+            if (res.exitCode == 0 && File(projectDir, ".git").isDirectory) {
+                // Keep a local snapshot too, so status/history still work if native Git later becomes unavailable.
+                return initLocalVcs(projectDir).let { res.output.ifBlank { "Initialized Git repository" } }
+            }
         }
-        val vcsDir = File(projectDir, ".lamsa/vcs").apply { mkdirs() }
-        val headFile = File(vcsDir, "HEAD")
-        if (!headFile.exists()) headFile.writeText("main")
-        val logFile = File(vcsDir, "commits.json")
-        if (!logFile.exists()) logFile.writeText("[]")
-        saveSnapshot(projectDir, File(vcsDir, "snapshot"))
-        auditLog?.record(AuditCategory.GIT, "init_local_vcs", projectDir.name, "ok")
-        return "Initialized local Lamsa VCS (branch: main)"
+        return initLocalVcs(projectDir)
     }
-
     fun status(projectDir: File): GitStatusSummary {
         val remote = readRemoteUrl(projectDir)
         if (hasNativeGit(projectDir) && File(projectDir, ".git").isDirectory) {
             val branchRes = terminal.execute(projectDir, "git rev-parse --abbrev-ref HEAD", timeoutSeconds = 5)
-            val statusRes = terminal.execute(projectDir, "git status --short", timeoutSeconds = 5)
-            val branch = branchRes.output.trim().ifBlank { "main" }
-            val changed = statusRes.output.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            return GitStatusSummary(branch, initialized = true, usingNativeGit = true, changedFiles = changed, remoteUrl = remote)
+            val statusRes = terminal.execute(projectDir, "git status --short --untracked-files=all", timeoutSeconds = 5)
+            if (branchRes.exitCode == 0 && statusRes.exitCode == 0) {
+                val branch = branchRes.output.trim().ifBlank { "main" }
+                val changed = statusRes.output.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                return GitStatusSummary(branch, initialized = true, usingNativeGit = true, changedFiles = changed, remoteUrl = remote)
+            }
         }
         val vcsDir = File(projectDir, ".lamsa/vcs")
         if (!vcsDir.isDirectory) {
@@ -101,14 +98,20 @@ class GitEngine(
         val cleanMsg = SecretRedactor.redact(message.trim())
         require(cleanMsg.isNotEmpty()) { "Commit message cannot be empty" }
         if (hasNativeGit(projectDir) && File(projectDir, ".git").isDirectory) {
-            terminal.execute(projectDir, "git add -A")
-            val safeArg = cleanMsg.replace("\"", "\\\"")
-            val res = terminal.execute(projectDir, "git commit -m \"$safeArg\"")
-            auditLog?.record(AuditCategory.GIT, "commit", projectDir.name, "exit=${res.exitCode}", cleanMsg)
-            return res.output
+            val add = terminal.execute(projectDir, "git add -A")
+            if (add.exitCode == 0) {
+                val safeArg = cleanMsg.replace("\"", "\\\"")
+                val res = terminal.execute(projectDir, "git commit -m \"$safeArg\"")
+                auditLog?.record(AuditCategory.GIT, "commit", projectDir.name, "exit=${res.exitCode}", cleanMsg)
+                if (res.exitCode == 0) {
+                    val snapshot = File(projectDir, ".lamsa/vcs/snapshot")
+                    if (snapshot.parentFile?.isDirectory == true) saveSnapshot(projectDir, snapshot)
+                    return res.output
+                }
+            }
         }
         val vcsDir = File(projectDir, ".lamsa/vcs")
-        if (!vcsDir.isDirectory) initRepo(projectDir)
+        if (!vcsDir.isDirectory) initLocalVcs(projectDir)
         val snapDir = File(vcsDir, "snapshot")
         val changed = computeChangedAgainstSnapshot(projectDir, snapDir)
         saveSnapshot(projectDir, snapDir)
@@ -149,6 +152,18 @@ class GitEngine(
 
     private fun readRemoteUrl(projectDir: File): String? =
         File(projectDir, ".lamsa/vcs/remote.txt").takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun initLocalVcs(projectDir: File): String {
+        val vcsDir = File(projectDir, ".lamsa/vcs").apply { mkdirs() }
+        val headFile = File(vcsDir, "HEAD")
+        if (!headFile.exists()) headFile.writeText("main")
+        val logFile = File(vcsDir, "commits.json")
+        if (!logFile.exists()) logFile.writeText("[]")
+        val snapshot = File(vcsDir, "snapshot")
+        if (!snapshot.exists() || snapshot.listFiles().isNullOrEmpty()) saveSnapshot(projectDir, snapshot)
+        auditLog?.record(AuditCategory.GIT, "init_local_vcs", projectDir.name, "ok")
+        return "Initialized local Lamsa VCS (branch: main)"
+    }
 
     private fun saveSnapshot(projectDir: File, snapDir: File) {
         snapDir.deleteRecursively()

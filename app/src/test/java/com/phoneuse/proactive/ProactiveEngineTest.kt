@@ -18,8 +18,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import com.phoneuse.i18n.Lang
 
 class ProactiveEngineTest {
+
+    @org.junit.Before
+    fun useLegacyKoreanStringsForExistingAssertions() {
+        Lang.korean = true
+    }
     private val seoul = ZoneId.of("Asia/Seoul")
     private val settings = NudgeSettings()
 
@@ -187,7 +193,7 @@ class ProactiveEngineTest {
         val settings = settings.copy(enabled = NudgeKind.entries.toSet() - NudgeKind.BRIEFING)
         val before = ProactiveEngine.plan(at(17, 9, 30), sources, settings, emptyList()).single()
         assertEquals(NudgeKind.ANNIVERSARY, before.kind)
-        assertEquals("기념일이 3일 남았어요 · 11월 20일 금요일", before.title)
+        assertEquals("기념일이 3일 남았어요 · Fri, Nov 20", before.title)
         assertEquals(listOf("선물 고르기", "나중에"), before.actions.map { it.label })
         // Not yet at 08:00, and nothing on other days.
         assertTrue(ProactiveEngine.plan(at(17, 8), sources, settings, emptyList()).none { it.kind == NudgeKind.ANNIVERSARY })

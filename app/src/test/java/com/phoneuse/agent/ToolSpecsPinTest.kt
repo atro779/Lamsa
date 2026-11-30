@@ -35,6 +35,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 import java.lang.reflect.Proxy
 import java.security.MessageDigest
+import com.phoneuse.i18n.Lang
 
 /**
  * Pins the tool list the model sees: names, order, descriptions and schemas. They are part of the prompt and
@@ -42,6 +43,11 @@ import java.security.MessageDigest
  * changes, update the expected names and hashes here on purpose.
  */
 class ToolSpecsPinTest {
+
+    @org.junit.Before
+    fun useLegacyKoreanStringsForExistingAssertions() {
+        Lang.korean = true
+    }
     /** A source that is never called: the tools are only built so that their specs are offered. */
     private inline fun <reified T> stub(): T =
         Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, _, _ -> null } as T
@@ -116,7 +122,7 @@ class ToolSpecsPinTest {
             "flashlight", "set_volume", "media_control", "device_status", "recent_calls", "add_contact",
             "mcp__notion__search",
         )
-        const val BARE_HASH = "fb0622c7fc37c0ae14fe1c126ca8c622bd1c70c6f47f642f9a7414819c46322d"
-        const val FULL_HASH = "72215cea19dc914720c95eb6c01603ce2e79453ac5a1883908b47c723bef70d4"
+        const val BARE_HASH = "7f012a24c8da94348618c600595eafca67c4f84e1fe120e2da9a261d3cbe2a7f"
+        const val FULL_HASH = "fcfa521b0b8ea6b674d0da5c80f76e29db38c72b111936ab1f90383b48ce1603"
     }
 }

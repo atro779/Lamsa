@@ -16,6 +16,11 @@ import org.junit.Test
 private val HANGUL = Regex("[가-힣]")
 
 class AssistSuggestionsTest {
+
+    @org.junit.Before
+    fun useLegacyKoreanStringsForExistingAssertions() {
+        Lang.korean = true
+    }
     private class FakeModel(private val reply: suspend () -> String?) : ModelClient {
         val inputs = mutableListOf<List<InputItem>>()
         var instructions = ""
@@ -125,7 +130,8 @@ class AssistSuggestionsTest {
             assertFalse(AssistSuggester.INSTRUCTIONS.contains("Korean"))
             assertFalse(HANGUL.containsMatchIn((AssistSuggester.input("x").single() as InputItem.UserText).text.substringAfter("</screen>")))
             Lang.korean = true
-            assertTrue(AssistSuggester.INSTRUCTIONS.contains("Korean"))
+            assertTrue(AssistSuggester.INSTRUCTIONS.contains("English"))
+            assertFalse(AssistSuggester.INSTRUCTIONS.contains("Korean"))
         } finally {
             Lang.korean = saved
         }

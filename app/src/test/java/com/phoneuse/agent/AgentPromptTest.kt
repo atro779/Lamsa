@@ -22,7 +22,7 @@ class AgentPromptTest {
         val note = AgentPrompt.memoryNote(memories, memoryOn = true)!!
 
         // Personalization comes first, before the rules.
-        val rules = prompt.indexOf("You are OpenPhoneUse")
+        val rules = prompt.indexOf("You are Lamsa")
         assertTrue(rules > 0)
         for (s in listOf("지민님", "반말", "Answer length: short", "개발자, 판교 근무, 등산 좋아함")) {
             val at = prompt.indexOf(s)
@@ -67,7 +67,7 @@ class AgentPromptTest {
         val plain = AgentPrompt.build(Personalization(), memoryOn = true, autoRemember = true)
         assertTrue("존댓말" in plain)
         assertTrue("detailed enough, key point first" in plain)
-        assertTrue("App language: Korean" in plain)
+        assertTrue("App language: English" in plain)
         assertTrue(plain.contains(AgentPrompt.INSTRUCTIONS))
     }
 
@@ -93,7 +93,7 @@ class AgentPromptTest {
 
     @Test fun assistantPersonaAndAnswerQuality() {
         val i = AgentPrompt.INSTRUCTIONS
-        assertTrue(i.startsWith("You are OpenPhoneUse, the user's everyday AI assistant on their phone."))
+        assertTrue(i.startsWith("You are Lamsa, the user's everyday AI assistant on their phone."))
         assertTrue("Answer quality:" in i)
         assertTrue("Reply in the language of the user's message" in i)
         // finish's summary is the user-facing answer, not a one-liner.

@@ -670,6 +670,13 @@ private fun AppRoot(
                 scope.launch { drawerState.close() }
             },
             routinesOn = routineList.count { it.enabled },
+            // Keep the coding workspace reachable from the project drawer; every screen has a real callback.
+            onWorkspace = { screen = Screen.WORKSPACE; scope.launch { drawerState.close() } },
+            onTerminal = { screen = Screen.TERMINAL; scope.launch { drawerState.close() } },
+            onDiffReview = { screen = Screen.DIFF_REVIEW; scope.launch { drawerState.close() } },
+            onTaskQueue = { screen = Screen.TASK_QUEUE; scope.launch { drawerState.close() } },
+            onArtifacts = { screen = Screen.ARTIFACTS; scope.launch { drawerState.close() } },
+            onAuditLog = { screen = Screen.AUDIT_LOG; scope.launch { drawerState.close() } },
         )
 
         @Composable
@@ -701,6 +708,38 @@ private fun AppRoot(
             connectorsSummary = connectorsSummary,
             onOpenDigest = { openDigest(Screen.SETTINGS) },
             onOpenNudges = { screen = Screen.NUDGES },
+            onConnectOpenRouter = {
+                scope.launch {
+                    val result = runCatching {
+                        com.phoneuse.auth.LoopbackLogin.run(
+                            openBrowser = { url ->
+                                context.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)),
+                                )
+                            },
+                            authorizeUrl = { redirectUri, challenge, state ->
+                                com.phoneuse.auth.OpenRouterAuth.authorizeUrl(redirectUri, challenge, state)
+                            },
+                            exchange = { code, verifier, _ ->
+                                com.phoneuse.auth.OpenRouterAuth.exchange(AppGraph.http, code, verifier)
+                            },
+                            path = "/oauth/openrouter",
+                        )
+                    }
+                    result.onSuccess { apiKey ->
+                        // Use a dedicated encrypted secret; preserve any pre-existing custom OpenAI-compatible key.
+                        settings.writeSecret(com.phoneuse.app.SettingsStore.KEY_OPENROUTER, apiKey)
+                        settings.setCompatibleBaseUrl(com.phoneuse.app.ModelProviders.OPENROUTER_BASE_URL)
+                        settings.setAuthMode(com.phoneuse.app.AuthMode.COMPATIBLE)
+                        settings.setModelAuto()
+                        accountVersion++
+                        Toast.makeText(context, tr("OpenRouter connected. Choose a model from the model picker.", "تم ربط OpenRouter. اختر نموذجًا من قائمة النماذج."), Toast.LENGTH_LONG).show()
+                    }.onFailure { failure ->
+                        val message = failure.message?.take(180) ?: tr("OpenRouter connection failed or was cancelled.", "تعذر ربط OpenRouter أو تم إلغاء العملية.")
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
             onExport = { com.phoneuse.chat.ChatExport.saveToDownloads(context, AppGraph.chats) },
             countExpired = { days -> AppGraph.expiredConversations(days) },
         )
