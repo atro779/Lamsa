@@ -18,7 +18,7 @@ class OpenUriPolicyTest {
     @Test fun ourOwnFilesAndComponentsAreRefused() {
         // Our attachment provider: never handed to another app.
         assertNotNull(OpenUriPolicy.refusal("content://com.lamsa.mobile.attachments/camera/a.jpg", own))
-        assertNotNull(OpenUriPolicy.refusal("CONTENT://COM.PHONEUSE.ATTACHMENTS/x", own))
+        assertNotNull(OpenUriPolicy.refusal("CONTENT://COM.LAMSA.MOBILE.ATTACHMENTS/x", own))
         assertNotNull(
             OpenUriPolicy.refusal("intent:content://com.lamsa.mobile.attachments/a.jpg#Intent;launchFlags=0x1;component=com.evil/.Grab;end", own),
         )

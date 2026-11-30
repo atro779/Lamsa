@@ -67,8 +67,11 @@ class CodingEngineTest {
     @Test fun gitEngineAndArtifactManagerWorkLocally() {
         val ws = WorkspaceManager(tmp.newFolder("ws2"))
         val proj = ws.createProject("notes-cli", "python")
-        val git = GitEngine(SandboxTerminal(), NetworkAllowlist())
+        val terminal = SandboxTerminal()
+        val git = GitEngine(terminal, NetworkAllowlist())
         git.initRepo(proj.rootDir)
+        terminal.execute(proj.rootDir, "git config user.name \"Lamsa Test\"")
+        terminal.execute(proj.rootDir, "git config user.email lamsa-test@example.invalid")
         ws.writeFile("notes-cli", "extra.py", "print('ok')\n")
         val status = git.status(proj.rootDir)
         assertTrue(status.initialized)
