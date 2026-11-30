@@ -19,6 +19,10 @@ The following entries are inherited history from the upstream snapshot, retained
 
 ## [Unreleased]
 
+- Coding-agent tools are now opt-in and disabled on a fresh install; the terminal defaults to asking before every command.
+- Arabic risk keywords use Unicode letter/mark boundaries and normalize common Arabic spelling variants, preventing the substring false positive for "اسحب للتحديث" while detecting Algerian financial actions with financial context.
+- The dark palette, Arabic font family, and bilingual launcher label now follow the supplied Lamsa design reference.
+- Added regression tests for the coding opt-in default and Arabic/Algerian risk cases. Android tests still need to run in an SDK-equipped environment.
 - In a batch, the step right after a two-finger rotation or swipe checks screen capture again even when the screen looks unchanged, and a two-finger gesture makes one capture check before it starts instead of two.
 
 ## [0.0.8] - 2026-11-23
