@@ -22,9 +22,9 @@ The following entries are inherited history from the upstream snapshot, retained
 - Coding-agent tools are now opt-in and disabled on a fresh install; the terminal defaults to asking before every command.
 - Arabic risk keywords use Unicode letter/mark boundaries and normalize common Arabic spelling variants, preventing the substring false positive for "اسحب للتحديث" while detecting Algerian financial actions with financial context.
 - The dark palette, Arabic font family, and bilingual launcher label now follow the supplied Lamsa design reference.
-- Added regression tests for the coding opt-in default and Arabic/Algerian risk cases. Android tests still need to run in an SDK-equipped environment.
+- Added regression tests for the coding opt-in default and Arabic/Algerian risk cases; the full test and lint workflow now passes in GitHub Actions.
 - Migrated the Android namespace, Kotlin package paths, component filenames and status icon resource to Lamsa; CI exposed outdated upstream-name assertions and a Git test relying on global user identity, which were corrected.
-- CI then passed all 1,593 unit tests and exposed API-33-only bounded reads on the API-30 minimum plus a missing Korean launcher label; replaced the reads with a tested byte-limited helper and added the translation. Lint rerun is pending.
+- CI exposed API-33-only bounded reads on the API-30 minimum plus a missing Korean launcher label; replaced the reads with a tested byte-limited helper, added the translation, and confirmed a successful full workflow with a verified debug APK artifact.
 - In a batch, the step right after a two-finger rotation or swipe checks screen capture again even when the screen looks unchanged, and a two-finger gesture makes one capture check before it starts instead of two.
 
 ## [0.0.8] - 2026-11-23
