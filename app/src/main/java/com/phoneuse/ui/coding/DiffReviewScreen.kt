@@ -54,15 +54,15 @@ fun DiffReviewScreen(onBack: () -> Unit) {
             .padding(16.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Diff Review", "مراجعة التعديلات"), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = onBack) { Text(tr("Back", "رجوع")) }
+            Text(tr("Diff Review", "Diff Review"), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = onBack) { Text(tr("Back", "Back")) }
         }
 
         Spacer(Modifier.height(8.dp))
 
         if (diffs.isEmpty()) {
             Text(
-                tr("No pending code diffs. Proposed agent edits appear here for inspection.", "لا توجد تعديلات برمجية معلقة حالياً."),
+                tr("No pending code diffs. Proposed agent edits appear here for inspection.", "No pending code diffs. Proposed agent edits appear here for inspection."),
                 color = c.textSub,
                 fontSize = 14.sp,
             )
@@ -108,16 +108,23 @@ fun DiffReviewScreen(onBack: () -> Unit) {
                         if (diff.status == DiffStatus.PENDING) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = {
-                                    workspace.writeFile(diff.projectId, diff.relativePath, diff.proposedContent)
-                                    AppGraph.pendingDiffs.update { list ->
-                                        list.map { if (it.id == diff.id) it.copy(status = DiffStatus.APPLIED) else it }
+                                    // Never overwrite a file that changed after this diff was proposed.
+                                    val current = runCatching { workspace.readFile(diff.projectId, diff.relativePath) }.getOrDefault("")
+                                    val next = if (current == diff.originalContent) {
+                                        workspace.writeFile(diff.projectId, diff.relativePath, diff.proposedContent)
+                                        DiffStatus.APPLIED
+                                    } else {
+                                        DiffStatus.CONFLICT
                                     }
-                                }) { Text(tr("Approve & Apply", "موافقة وتطبيق")) }
+                                    AppGraph.pendingDiffs.update { list ->
+                                        list.map { if (it.id == diff.id) it.copy(status = next) else it }
+                                    }
+                                }) { Text(tr("Approve & Apply", "Approve & Apply")) }
                                 OutlinedButton(onClick = {
                                     AppGraph.pendingDiffs.update { list ->
                                         list.map { if (it.id == diff.id) it.copy(status = DiffStatus.REJECTED) else it }
                                     }
-                                }) { Text(tr("Reject", "رفض")) }
+                                }) { Text(tr("Reject", "Reject")) }
                             }
                         } else {
                             Text(diff.status.name, color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
