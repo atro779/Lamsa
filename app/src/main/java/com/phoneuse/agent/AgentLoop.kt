@@ -4,6 +4,7 @@ import com.phoneuse.BuildConfig
 import com.phoneuse.chat.HistoryBuilder
 import com.phoneuse.i18n.tr
 import com.phoneuse.i18n.Lang
+import com.phoneuse.agent.policy.UntrustedDataEnvelope
 import com.phoneuse.cards.CardSpec
 import com.phoneuse.chat.ForgottenMemory
 import com.phoneuse.chat.MemoryRef
@@ -231,7 +232,7 @@ class AgentLoop(
             val observed = executor.observe()
             current = observed.screen ?: throw Fail(tr("Error: couldn't read the screen", "오류: 화면을 읽지 못했어요"))
             journal.revisit(0, "start", observed.screen)
-            addOutput(InputItem.UserText(observed.output), observed.screen)
+            addOutput(InputItem.UserText(UntrustedDataEnvelope.wrapScreenOutput(observed.output, observed.screen.text)), observed.screen)
             observed.screenshot?.let { addImage(input, it) }
             addTips(input, observed.screen, tipped)
         }
@@ -318,7 +319,8 @@ class AgentLoop(
                 restarts++
                 val observed = executor.observe()
                 observed.screen?.let { current = it }
-                addOutput(InputItem.UserText(SCREEN_CHANGED + observed.output.removePrefix("# Screen\n")), observed.screen)
+                val changedOutput = SCREEN_CHANGED + observed.output.removePrefix("# Screen\n")
+                addOutput(InputItem.UserText(UntrustedDataEnvelope.wrapScreenOutput(changedOutput, observed.screen?.text)), observed.screen)
                 watch = executor.takeWatch()
             }
             watch = null
@@ -402,7 +404,8 @@ class AgentLoop(
                         continue
                     }
                     val r = runHelper(helper, call, step)
-                    addOutput(InputItem.FunctionOutput(call.callId, annotate(Helper.output(r), step, description, r.screen)), r.screen)
+                    val safeOutput = UntrustedDataEnvelope.wrapScreenOutput(annotate(Helper.output(r), step, description, r.screen), r.screen?.text)
+                    addOutput(InputItem.FunctionOutput(call.callId, safeOutput), r.screen)
                     r.screen?.let { current = it }
                     continue
                 }
@@ -415,7 +418,8 @@ class AgentLoop(
                 val overridden = result.finishedSummary != null && !steering.closeIfEmpty()
                 val output = if (overridden) NOT_FINISHED else result.output
                 input += call
-                addOutput(InputItem.FunctionOutput(call.callId, annotate(output, step, description, result.screen)), result.screen)
+                val safeOutput = UntrustedDataEnvelope.wrapScreenOutput(annotate(output, step, description, result.screen), result.screen?.text)
+                addOutput(InputItem.FunctionOutput(call.callId, safeOutput), result.screen)
                 result.screenshot?.let { addImage(input, it) }
                 result.screen?.let { current = it }
                 result.card?.let { emit(AgentEvent.Card(it)) }
@@ -505,8 +509,21 @@ class AgentLoop(
     private fun elideScreen(item: InputItem, screen: CompressedScreen): InputItem {
         val text = screenText(item) ?: return item
         val tree = screen.text
-        if (tree.isEmpty() || !text.endsWith(tree)) return item
-        val cut = text.dropLast(tree.length) + ScreenJournal.digest(screen)
+        if (tree.isEmpty()) return item
+
+        // A screen tree is wrapped as untrusted data. Preserve its boundary while replacing only the payload.
+        val open = UntrustedDataEnvelope.OPEN + "\n"
+        val close = "\n" + UntrustedDataEnvelope.CLOSE
+        val openAt = text.lastIndexOf(open)
+        val closeAt = text.lastIndexOf(close)
+        val digest = ScreenJournal.digest(screen)
+        val cut = when {
+            openAt >= 0 && closeAt >= openAt + open.length &&
+                text.substring(openAt + open.length, closeAt) == tree ->
+                text.substring(0, openAt + open.length) + digest + close + text.substring(closeAt + close.length)
+            text.endsWith(tree) -> text.dropLast(tree.length) + digest
+            else -> return item
+        }
         return when (item) {
             is InputItem.FunctionOutput -> item.copy(output = cut)
             is InputItem.UserText -> item.copy(text = cut)
@@ -688,7 +705,7 @@ class AgentLoop(
             "open_uri" -> {
                 val uri = (args?.get("uri") as? JsonPrimitive)?.content.orEmpty()
                 val head = Regex("^[A-Za-z][A-Za-z0-9+.-]*:(//[^/?#]*)?").find(uri)?.value
-                if (head != null) "링크 열기: $head" else "링크 열기"
+                if (head != null) "Open link: $head" else "Open link"
             }
             // A batch may type; keep only that it was one.
             "batch" -> VERBS["batch"]?.second
@@ -766,29 +783,29 @@ class AgentLoop(
         const val OMITTED_SCREENSHOT = "[earlier screenshot omitted]"
         const val PHOTO_MARK = HistoryBuilder.PHOTO_MARK
         val TARGET_KEYS = listOf("package", "name", "uri", "key", "text", "path", "to_dir", "from")
-        /** English and Korean verb for each tool; the Korean one is also what app tips store. */
+        /** English action labels used in the agent timeline. */
         /** Tool calls and results in logcat (tag PU_TRACE), for debugging runs; debug builds only. */
         private val TRACE: java.util.logging.Logger = java.util.logging.Logger.getLogger("PU_TRACE")
 
         val VERBS: Map<String, Pair<String, String>> = mapOf(
-            "update_plan" to ("Plan" to "계획"),
-            "tap" to ("Tap" to "탭"), "long_press" to ("Long press" to "길게 누르기"), "type_text" to ("Type" to "입력"),
-            "scroll" to ("Scroll" to "스크롤"), "swipe" to ("Swipe" to "스와이프"), "pinch" to ("Zoom" to "확대/축소"),
-            "rotate" to ("Rotate" to "회전"), "two_finger_swipe" to ("Two-finger swipe" to "두 손가락 스와이프"), "press_key" to ("Key" to "키"),
-            "open_app" to ("Open app" to "앱 열기"), "open_uri" to ("Open link" to "링크 열기"),
-            "list_apps" to ("App list" to "앱 목록"), "screenshot" to ("Screenshot" to "스크린샷"), "wait" to ("Wait" to "대기"),
-            "batch" to ("Action sequence" to "연속 동작"), "ask_user" to ("Question" to "질문"),
-            "hand_to_user" to ("Hand over to you" to "사용자에게 넘김"), "finish" to ("Done" to "완료"),
-            "remember" to ("Remember" to "기억"), "forget" to ("Forget" to "기억 지우기"), "recall" to ("Recall" to "기억 찾기"),
-            "search_conversations" to ("Search past chats" to "지난 대화 찾기"),
-            "get_location" to ("Check my location" to "내 위치 확인"), "geocode" to ("Find place" to "장소 찾기"),
-            "open_route" to ("Open directions" to "길찾기 열기"), "remind_at" to ("Schedule reminder" to "알림 예약"),
-            "make_routine" to ("Create routine" to "루틴 만들기"),
-            "list_dir" to ("Look in folder" to "폴더 보기"), "search_files" to ("Find files" to "파일 찾기"),
-            "file_info" to ("File details" to "파일 정보"), "mkdir" to ("Make folder" to "폴더 만들기"),
-            "move_file" to ("Move file" to "파일 옮기기"), "move_files" to ("Move files" to "파일 여러 개 옮기기"),
-            "copy_file" to ("Copy file" to "파일 복사"), "rename_file" to ("Rename file" to "이름 바꾸기"),
-            "trash_files" to ("Move to trash" to "휴지통으로 옮기기"),
+            "update_plan" to ("Plan" to "Plan"),
+            "tap" to ("Tap" to "Tap"), "long_press" to ("Long press" to "Long press"), "type_text" to ("Type" to "Type"),
+            "scroll" to ("Scroll" to "Scroll"), "swipe" to ("Swipe" to "Swipe"), "pinch" to ("Zoom" to "Zoom"),
+            "rotate" to ("Rotate" to "Rotate"), "two_finger_swipe" to ("Two-finger swipe" to "Two-finger swipe"), "press_key" to ("Key" to "Key"),
+            "open_app" to ("Open app" to "Open app"), "open_uri" to ("Open link" to "Open link"),
+            "list_apps" to ("App list" to "App list"), "screenshot" to ("Screenshot" to "Screenshot"), "wait" to ("Wait" to "Wait"),
+            "batch" to ("Action sequence" to "Action sequence"), "ask_user" to ("Question" to "Question"),
+            "hand_to_user" to ("Hand over to you" to "Hand over to you"), "finish" to ("Done" to "Done"),
+            "remember" to ("Remember" to "Remember"), "forget" to ("Forget" to "Forget"), "recall" to ("Recall" to "Recall"),
+            "search_conversations" to ("Search past chats" to "Search past chats"),
+            "get_location" to ("Check my location" to "Check my location"), "geocode" to ("Find place" to "Find place"),
+            "open_route" to ("Open directions" to "Open directions"), "remind_at" to ("Schedule reminder" to "Schedule reminder"),
+            "make_routine" to ("Create routine" to "Create routine"),
+            "list_dir" to ("Look in folder" to "Look in folder"), "search_files" to ("Find files" to "Find files"),
+            "file_info" to ("File details" to "File details"), "mkdir" to ("Make folder" to "Make folder"),
+            "move_file" to ("Move file" to "Move file"), "move_files" to ("Move files" to "Move files"),
+            "copy_file" to ("Copy file" to "Copy file"), "rename_file" to ("Rename file" to "Rename file"),
+            "trash_files" to ("Move to trash" to "Move to trash"),
         )
     }
 }

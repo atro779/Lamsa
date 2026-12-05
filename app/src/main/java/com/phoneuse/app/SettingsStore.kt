@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.phoneuse.agent.AnswerLength
 import com.phoneuse.agent.Personalization
+import com.phoneuse.agent.policy.AutonomyLevel
+import com.phoneuse.agent.policy.ToolCapability
 import com.phoneuse.security.KeystoreSecretBox
 import com.phoneuse.security.SecretBox
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +48,7 @@ enum class UnfoldedLayout { SIDE_BY_SIDE, CHAT_ONLY }
 enum class ScreenContent { ALL, TEXT_ONLY }
 
 /** Settings "음성으로 말하기": the speech recognizer's language; [tag] null = the system's. */
-enum class VoiceLanguage(val tag: String?) { KOREAN("ko-KR"), ARABIC("ar-DZ"), ENGLISH("en-US"), SYSTEM(null) }
+enum class VoiceLanguage(val tag: String?) { ENGLISH("en-US"), ARABIC("ar-DZ"), SYSTEM(null) }
 
 /**
  * Settings "방해하지 않는 시간": minutes of the day; the span may cross midnight (23:00–07:00).
@@ -188,6 +190,26 @@ class SettingsStore internal constructor(
     /** Settings "답 소리 내어 읽기": replies are read aloud when a run ends; off by default. */
     val readAloud: Flow<Boolean> = store.data.map { it[READ_ALOUD] ?: false }
     val screenContent: Flow<ScreenContent> = store.data.map { prefs -> enumOf(prefs[SCREEN_CONTENT], ScreenContent.ALL) }
+
+    /** User-selected autonomy is advisory; Guardian confirmations and Android permissions still apply. */
+    val userAutonomyLevel: Flow<AutonomyLevel> =
+        store.data.map { prefs -> enumOf(prefs[AUTONOMY_LEVEL], AutonomyLevel.GUIDED) }
+
+    /** Only explicitly enabled capabilities appear in this set; all ten default to off. */
+    val enabledToolCapabilities: Flow<Set<ToolCapability>> = store.data.map { prefs ->
+        ToolCapability.entries.filterTo(linkedSetOf()) { prefs[toolEnabledKey(it)] == true }
+    }
+
+    fun toolEnabled(capability: ToolCapability): Flow<Boolean> =
+        store.data.map { prefs -> prefs[toolEnabledKey(capability)] ?: false }
+
+    suspend fun setUserAutonomyLevel(level: AutonomyLevel) {
+        store.edit { it[AUTONOMY_LEVEL] = level.name }
+    }
+
+    suspend fun setToolEnabled(capability: ToolCapability, enabled: Boolean) {
+        store.edit { it[toolEnabledKey(capability)] = enabled }
+    }
 
     val notificationsAsked: Flow<Boolean> = store.data.map { it[NOTIF_ASKED] ?: false }
 
@@ -420,7 +442,7 @@ class SettingsStore internal constructor(
         const val DEFAULT_MODEL = "gpt-6.1-terra"
         const val DEFAULT_FAST_MODE = true
         /** Dictation follows the device language until the user picks one. */
-        val DEFAULT_VOICE_LANGUAGE: VoiceLanguage = VoiceLanguage.SYSTEM
+        val DEFAULT_VOICE_LANGUAGE: VoiceLanguage = VoiceLanguage.ENGLISH
         /** The lighter preset routines use when "루틴은 가벼운 모델로" is on. */
         const val ROUTINE_LIGHT_MODEL = "gpt-6-luna"
         /** The fast helper's model: quick, with a large quota. */
@@ -478,9 +500,12 @@ class SettingsStore internal constructor(
         private val VOICE_LANG = stringPreferencesKey("voice_language")
         private val READ_ALOUD = booleanPreferencesKey("read_aloud")
         private val SCREEN_CONTENT = stringPreferencesKey("screen_content")
+        private val AUTONOMY_LEVEL = stringPreferencesKey("autonomy_level")
 
         private inline fun <reified E : Enum<E>> enumOf(name: String?, default: E): E =
             name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
+
+        private fun toolEnabledKey(capability: ToolCapability) = booleanPreferencesKey("tool_${capability.preferenceKey}_enabled")
 
         private fun secretKey(name: String) = stringPreferencesKey("secret_$name")
     }

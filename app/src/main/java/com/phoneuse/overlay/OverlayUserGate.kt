@@ -29,6 +29,7 @@ interface CardSink {
  */
 class OverlayUserGate(private val overlay: CardSink) : UserGate {
     private val mutex = Mutex()
+    private val humanTakeover = HumanTakeoverController()
 
     private class Pending(val id: Long, val answer: CompletableDeferred<String>)
 
@@ -49,11 +50,17 @@ class OverlayUserGate(private val overlay: CardSink) : UserGate {
         request { DockCard.Ask(question, options, it) }
 
     override suspend fun handToUser(reason: String) {
-        overlay.setBlocking(false)
+        // Track only the hand-off type and id; the reason may identify a credential field and is not retained here.
+        val session = humanTakeover.begin(reason)
         try {
-            request { DockCard.HandOff(reason, it) }
+            overlay.setBlocking(false)
+            try {
+                request { DockCard.HandOff(reason, it) }
+            } finally {
+                overlay.setBlocking(true)
+            }
         } finally {
-            overlay.setBlocking(true)
+            humanTakeover.complete(session.id)
         }
     }
 
@@ -77,8 +84,8 @@ class OverlayUserGate(private val overlay: CardSink) : UserGate {
     }
 
     companion object {
-        const val CONFIRM_YES = "실행"
-        const val CONFIRM_NO = "취소"
-        const val HAND_OFF_DONE = "완료"
+        const val CONFIRM_YES = "Run"
+        const val CONFIRM_NO = "Cancel"
+        const val HAND_OFF_DONE = "Done"
     }
 }
