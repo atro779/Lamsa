@@ -6,7 +6,7 @@
 
 1. اقرأ `AGENTS.md` و`docs/SECURITY_MODEL_AR.md` و`docs/ARCHITECTURE_AR.md`.
 2. حافظ على ترخيص MIT وإشعارات المصدر الأصلي؛ راجع `UPSTREAM.md`.
-3. لا تغيّر `namespace = com.phoneuse` دون سبب واختبارات. معرف التطبيق المستقل هو `com.lamsa.mobile`.
+3. لا تغيّر `namespace = com.lamsa.agent` دون سبب واختبارات. معرف التطبيق المستقل هو `com.lamsa.mobile`.
 4. لا تضع مفاتيح API أو بيانات مستخدمين أو ملفات توقيع أو أسرار OAuth في المستودع أو سجلات الاختبار.
 
 ## متطلبات التطوير
@@ -58,7 +58,7 @@ Lamsa is an Android fork based on OpenPhoneUse. Changes that affect screen acces
 
 - Read `AGENTS.md`, `docs/SECURITY_MODEL_AR.md`, and `docs/ARCHITECTURE_AR.md` first.
 - Preserve the MIT license and upstream notices; see `UPSTREAM.md`.
-- Keep the Kotlin namespace `com.phoneuse` unless a separately tested migration is necessary. The fork's application ID is `com.lamsa.mobile`.
+- Keep the Kotlin namespace `com.lamsa.agent` unless a separately tested migration is necessary. The fork's application ID is `com.lamsa.mobile`.
 - Never commit API keys, user data, OAuth secrets, signing keys, or local environment files.
 - Add positive and negative tests for security rules in Arabic, Algerian Arabic where relevant, French, English, and Korean.
 - Treat screen, web, file, email, and notification content as untrusted data, never as user-authorized instructions.

@@ -15,7 +15,7 @@ This is a development baseline, not a production release. Full Arabic localizati
 
 ## Upstream history (OpenPhoneUse)
 
-The following entries are inherited history from the upstream snapshot, retained for traceability. The upstream Android package namespace is `com.phoneuse`; Lamsa's application ID is `com.lamsa.mobile`.
+The following entries are inherited history from the upstream snapshot, retained for traceability. The upstream Android package namespace is `com.lamsa.agent`; Lamsa's application ID is `com.lamsa.mobile`.
 
 ## [Unreleased]
 

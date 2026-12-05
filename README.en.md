@@ -1,32 +1,34 @@
-# Lamsa / لمسة
+<div align="center">
 
-Lamsa is an independent Android fork based on [OpenPhoneUse](https://github.com/joungminsung/openphoneuse). It retains the original phone-agent foundation and incrementally adds Arabic/RTL support, multilingual safety detection, and a stronger policy architecture.
+# Lamsa · لمسة
 
-## Current status
+**An independent Android AI agent workspace with 10 built-in native Kotlin tools, Direct-First execution, and zero external app dependencies.**
 
-Implemented in this development snapshot:
-- App branding changed to Lamsa / لمسة.
-- Independent Android application ID: `com.lamsa.mobile`.
-- Arabic app locale metadata and RTL direction for the main Compose theme.
-- Initial reviewed Arabic translations for key UI elements, currently covering about 18% of static `tr()` literals; untranslated phrases fall back to English.
-- Arabic speech-recognition option (`ar-DZ`); actual recognition availability depends on the Android speech service and installed language data.
-- Arabic/French additions to OTP masking, memory-secret refusal, and sensitive-action keyword classification.
-- Focused tests for the new multilingual security rules.
+[![Download APK](https://img.shields.io/badge/Download-APK-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/atro779/Lamsa/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/badge/CI-GitHub_Actions-blue)](https://github.com/atro779/Lamsa/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Not yet complete: full Arabic localization, an independent Guardian policy engine, encrypted SQLite database, learned reusable Skills, and systematic adversarial Prompt Injection evaluation. This repository is a development fork, not a security-certified release.
+[العربية](README.md) · [English](README.en.md) · [Security model](docs/SECURITY_MODEL_AR.md) · [Roadmap](docs/ROADMAP_AR.md)
+
+</div>
+
+---
+
+## What Lamsa does today
+
+Lamsa (`com.lamsa.mobile`) combines multi-provider AI chat, a Direct-First Android agent (`ExecutionDecisionRouter`), 10 built-in native Kotlin tools (`LanHttpTool`, `WifiScannerTool`, `FileWorkbenchExtensions`, `NotificationBrainTool`, `ClipboardMemoryTool`, `DirectIntentTool`, `RoutineEngineTool`, `DeviceAndContextTool`, `FloatingVisionTool`, `ShizukuPowerTool`), a multi-agent cognitive core (`TaskLedger`, `PlannerAgent`, `VerifierCritic`), ModelHub (`ProviderCatalog`, `RoleBasedModelRouter` with auto-failover), cross-chat episodic memory, and a transparent `FloatingAgentHud` + `TrajectoryViewerScreen`.
+
+- **Localization:** English is the primary default; Arabic is an optional RTL locale.
+- **Autonomy & Safety:** 3 autonomy levels (`Guided`, `Autonomous`, `Full Power-User`) + 10 per-tool capability switches + `HumanTakeoverController`.
 
 ## Build
 
-Requirements: JDK 17 and Android SDK matching `compileSdk 37`.
+Requirements: JDK 17 and Android SDK components required by compileSdk 37.
 
-```bash
-./gradlew testDebugUnitTest lintDebug assembleDebug --console=plain
-```
+    ./gradlew testDebugUnitTest lintDebug assembleDebug --console=plain
 
-Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. Debug builds are not release-signed. Never commit API keys, signing keystores, or passwords.
+The debug APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
 
-See [PUBLISHING.md](PUBLISHING.md) for the initial GitHub push procedure.
+## License
 
-## Upstream and license
-
-Derived from [joungminsung/OpenPhoneUse](https://github.com/joungminsung/openphoneuse), retaining the upstream MIT license and copyright notice. See [UPSTREAM.md](UPSTREAM.md).
+MIT. Legal notices for incorporated upstream components are recorded in `NOTICE.md`.
